@@ -7,6 +7,8 @@ from typing import Any
 
 from typing_extensions import ParamSpec
 
+_MAX_EVENTS_PER_ITERATION = 64
+
 
 async def main_loop(root: tk.Tk) -> None:
     """
@@ -17,17 +19,20 @@ async def main_loop(root: tk.Tk) -> None:
         root: tkinter root window object
     """
     while True:
-        # Process all pending events
-        while root.dooneevent(_tkinter.DONT_WAIT) > 0:
-            pass
+        for _ in range(_MAX_EVENTS_PER_ITERATION):
+            if not root.dooneevent(_tkinter.DONT_WAIT):
+                delay = _tkinter.getbusywaitinterval() / 1000
+                break
+        else:
+            # Tk may still have pending events. Give asyncio a turn before continuing.
+            delay = 0
 
         try:
             root.winfo_exists()  # Will throw TclError if the main window is destroyed
         except tk.TclError:
             break
 
-        interval_ms = _tkinter.getbusywaitinterval()
-        await asyncio.sleep(interval_ms / 1000)
+        await asyncio.sleep(delay)
 
 
 def get_event_loop() -> asyncio.AbstractEventLoop:
